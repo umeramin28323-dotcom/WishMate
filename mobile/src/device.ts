@@ -2,15 +2,22 @@ import { Platform, Linking } from "react-native";
 import * as SecureStore from "expo-secure-store";
 export const web = Platform.OS === "web";
 export const demo = web || process.env.EXPO_PUBLIC_DEMO === "1";
+const liveOrigin = "https://wishmate-p1as.onrender.com";
+const configured = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
 export const base = web
   ? ""
-  : process.env.EXPO_PUBLIC_API_URL ||
-    "http://10.0.2.2:" + (demo ? "3100" : "3000");
+  : demo
+    ? (process.env.EXPO_PUBLIC_DEMO_URL || "http://127.0.0.1:3100")
+    : configured || liveOrigin;
+if (!demo && !/^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(base)) {
+  throw Error("EXPO_PUBLIC_API_URL must be an HTTPS origin without /v1.");
+}
+const sessionKey = demo ? "wishmate.demo" : "wishmate." + new URL(base).hostname;
 export async function session(value?: string) {
   if (web) return null;
-  if (value === undefined) return SecureStore.getItemAsync("wishmate");
-  if (value) await SecureStore.setItemAsync("wishmate", value);
-  else await SecureStore.deleteItemAsync("wishmate");
+  if (value === undefined) return SecureStore.getItemAsync(sessionKey);
+  if (value) await SecureStore.setItemAsync(sessionKey, value);
+  else await SecureStore.deleteItemAsync(sessionKey);
 }
 export async function signIn() {
   if (demo) return "local-demo";
