@@ -1,0 +1,212 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Assignment {
+  id           String    @id
+  owner        String
+  account      Account   @relation(fields: [owner], references: [id])
+  name         String
+  zone         String    @default("Asia/Karachi")
+  active       Boolean   @default(true)
+  event        String
+  birthMonth   Int?
+  birthDay     Int?
+  occurrence   String?
+  sharedDate   String?
+  confirmed    Boolean   @default(false)
+  startDate    String
+  minute       Int
+  channels     String[]
+  wishes       Wish[]
+  personId     String?
+  eventId      String?
+  personalDate String?
+  annual       Boolean   @default(false)
+  leapMarch    Boolean   @default(false)
+  person       Person?   @relation(fields: [personId], references: [id], onDelete: Cascade)
+  occasion     Occasion? @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([personId, eventId])
+  @@index([owner])
+}
+
+model Wish {
+  id           String     @id
+  assignmentId String
+  assignment   Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  body         String
+  localDate    String
+  deliveries   Delivery[]
+  templateId   String?
+  revision     Int?
+  sourceText   String?
+  selectedAt   DateTime   @default(now())
+  issue        String?
+
+  @@index([assignmentId, selectedAt])
+}
+
+model Delivery {
+  id       String    @id
+  wishId   String
+  wish     Wish      @relation(fields: [wishId], references: [id], onDelete: Cascade)
+  channel  String
+  status   String
+  attempts Int       @default(0)
+  next     DateTime
+  log      Attempt[]
+
+  @@unique([wishId, channel])
+  @@index([status, next])
+}
+
+model Tick {
+  id      String   @id
+  expires DateTime
+}
+
+model Account {
+  gmail         Gmail?
+  id            String         @id @default(uuid())
+  googleSub     String?        @unique
+  theme         String         @default("system")
+  language      String         @default("roman-ur")
+  zone          String         @default("Asia/Karachi")
+  assignments   Assignment[]
+  relationships Relationship[]
+  events        Occasion[]
+  people        Person[]
+  sessions      Session[]
+  senderName    String?
+  templates     Template[]
+}
+
+model Session {
+  digest  String   @id
+  owner   String
+  account Account  @relation(fields: [owner], references: [id], onDelete: Cascade)
+  expires DateTime
+
+  @@index([owner])
+  @@index([expires])
+}
+
+model StarterMessage {
+  event    String
+  language String
+  body     String
+
+  @@id([event, language])
+}
+
+model Relationship {
+  templates Template[]
+  id        String     @id @default(uuid())
+  owner     String
+  account   Account    @relation(fields: [owner], references: [id])
+  name      String
+  address   String     @default("auto")
+  people    Person[]
+
+  @@unique([owner, name])
+}
+
+model Person {
+  sourceKey      String?
+  templates      Template[]
+  id             String       @id @default(uuid())
+  owner          String
+  account        Account      @relation(fields: [owner], references: [id])
+  name           String
+  nickname       String?
+  gender         String
+  relationshipId String
+  relationship   Relationship @relation(fields: [relationshipId], references: [id])
+  phone          String?
+  email          String?
+  birthDay       Int?
+  birthMonth     Int?
+  birthYear      Int?
+  ageGroup       String?
+  zone           String
+  language       String
+  address        String
+  tone           String
+  favourite      Boolean
+  paused         Boolean
+  leapMarch      Boolean
+  assignments    Assignment[]
+
+  @@unique([owner, sourceKey])
+  @@unique([owner, phone])
+  @@unique([owner, email])
+  @@index([owner, name])
+}
+
+model Occasion {
+  templates   Template[]
+  id          String       @id @default(uuid())
+  owner       String
+  account     Account      @relation(fields: [owner], references: [id])
+  name        String
+  kind        String
+  date        String?
+  confirmed   Boolean
+  community   String?
+  occurrence  String
+  minute      Int
+  annual      Boolean
+  active      Boolean
+  assignments Assignment[]
+
+  @@unique([owner, name])
+}
+
+model Template {
+  id             String        @id @default(uuid())
+  owner          String
+  account        Account       @relation(fields: [owner], references: [id])
+  eventId        String
+  event          Occasion      @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  person         Person?       @relation(fields: [personId], references: [id], onDelete: Cascade)
+  relationship   Relationship? @relation(fields: [relationshipId], references: [id])
+  relationshipId String?
+  personId       String?
+  gender         String
+  ageGroup       String
+  language       String
+  tone           String
+  address        String
+  active         Boolean
+  body           String
+  revision       Int           @default(1)
+
+  @@unique([owner, eventId, personId, language])
+  @@index([owner, eventId, language])
+}
+
+model Attempt {
+  deliveryId String
+  delivery   Delivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  number     Int
+  started    DateTime
+  status     String
+
+  @@id([deliveryId, number])
+}
+
+model Gmail {
+  owner       String   @id
+  account     Account  @relation(fields: [owner], references: [id], onDelete: Cascade)
+  email       String
+  credential  String
+  automatic   Boolean  @default(false)
+  reconnect   Boolean  @default(false)
+  connectedAt DateTime @default(now())
+}
