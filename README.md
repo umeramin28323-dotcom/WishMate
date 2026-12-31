@@ -134,6 +134,12 @@ Existing profile preferences, assignments and saved birthdays are retained. If a
 
 References are [Google server authorization](https://developers.google.com/identity/sign-in/android/offline-access) and [Gmail sending](https://developers.google.com/workspace/gmail/api/guides/sending).
 
+### Android WhatsApp queue
+
+Open History > WhatsApp queue. For phone-only use, disconnect the optional PC bridge under Settings > Gmail & WhatsApp. The backend and scheduler still need internet access. The queue shows eligible manual drafts across all history pages, oldest queue time first. Open the next draft, verify the WhatsApp account and recipient, tap Send in WhatsApp, then return to WishMate and confirm. Confirmation records your own report, not a WhatsApp delivery receipt. If interrupted, check the chat before restoring a draft. Skip closes that wish without sending it.
+
+Only one draft can be opened at a time for each account. Paused people, inactive assignments, unconfirmed events and jobs already reserved for the PC bridge are excluded. The phone does not send unattended or use Accessibility permissions.
+
 ### Personal WhatsApp test on Windows
 
 This optional unofficial bridge may lead to account restrictions. Use a dedicated secondary number and one consenting test recipient. Manual drafts remain available for other numbers. No message is sent by pairing alone.

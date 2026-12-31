@@ -1,4 +1,5 @@
 import {links} from './whatsapp.ts'
+import {outbox} from './outbox.ts'
 import {defaults,people,apiError} from './people.ts'
 import {seedTemplates} from './library.ts'
 import {messages} from './message-api.ts'
@@ -70,6 +71,7 @@ export function accounts(clientId:string | undefined, verify = verifyGoogle, pro
       data:{language,theme,zone},select:profile}))
   })
   router.use(links)
+  router.use(outbox)
   router.use(gmailRoutes(provider))
   router.use(messages)
   router.use(people)

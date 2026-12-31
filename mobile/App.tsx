@@ -303,6 +303,8 @@ export default function App() {
       body: JSON.stringify(body),
     });
     if (path === "whatsapp" && method === "GET" && res.status === 404) return { unavailable: true };
+    if (path === "whatsapp/queue" && res.status === 409)
+      throw Error("Queue changed. Refresh before continuing.");
     if (res.status === 401) {
       reset();
       throw Error("Sign in again to continue.");
@@ -621,7 +623,7 @@ export default function App() {
                 .filter(
                   (d: Row) =>
                     d.channel === c &&
-                    (c === "email" ? d.status === "accepted" : ["manual", "bridge"].includes(d.status)),
+                    (c === "email" ? d.status === "accepted" : ["manual", "bridge", "draft_open"].includes(d.status)),
                 ).length,
               16,
               brand,
@@ -858,9 +860,62 @@ export default function App() {
         ))}
     </>
   );
+  const showQueue = () => task(async () => {
+    const queue = await api("whatsapp/queue");
+    open("WhatsApp queue", { queue });
+  });
+  const queueAction = (action: "open" | "sent" | "skipped" | "return") =>
+    task(async () => {
+      const { id, phone } = form.queue.item;
+      const queue = await api("whatsapp/queue", "POST", { id, phone, action });
+      open("WhatsApp queue", { queue });
+      if (action === "open") {
+        try {
+          await whatsapp(queue.item.phone, queue.item.body);
+        } catch {
+          setNote("Could not open WhatsApp. Choose Not sent to restore the draft.");
+        }
+      } else {
+        const history = await api("history");
+        setData((previous) => ({ ...previous, history }));
+      }
+    });
+  const outbox = () => {
+    const { count, item } = form.queue;
+    return (
+      <View style={box}>
+        <View style={spread}>
+          {txt(count + " pending", 19, ink, true)}
+          {btn("Refresh", showQueue, false)}
+        </View>
+        {!item ? sub("No pending WhatsApp drafts. New wishes appear here when due.") : (
+          <>
+            {txt(item.name, 20, ink, true)}
+            {sub(item.phone + " · " + item.date)}
+            {sub(item.occasion)}
+            {txt(item.body)}
+            {item.status === "draft_open" ? (
+              <>
+                {sub("Check the chat before continuing. WishMate cannot tell whether you tapped Send.")}
+                {btn("I sent it · Next", () => queueAction("sent"))}
+                {btn("Not sent · Restore draft", () => queueAction("return"), false)}
+              </>
+            ) : (
+              <>
+                {sub("Review the recipient and tap Send in WhatsApp. Return here to confirm.")}
+                {btn("Open WhatsApp draft", () => queueAction("open"))}
+                {btn("Skip this wish", () => queueAction("skipped"), false)}
+              </>
+            )}
+          </>
+        )}
+      </View>
+    );
+  };
   const logs = (
     <>
       {title("Wish history")}
+      {!demo && btn("WhatsApp queue", showQueue)}
       {sub(
         data.gmail?.enabled
           ? "Latest 50 wishes"
@@ -891,7 +946,7 @@ export default function App() {
                 {txt(
                   (d.channel === "email" ? "Email" : "WhatsApp") +
                     " · " +
-                    d.status +
+                    (d.status === "user_sent" ? "Marked sent by you" : d.status === "draft_open" ? "Awaiting confirmation" : d.status) +
                     " · " +
                     d.attempts +
                     " attempts",
@@ -899,13 +954,7 @@ export default function App() {
                   brand,
                   true,
                 )}
-                {d.status === "manual" &&
-                  p?.phone &&
-                  btn(
-                    "Open WhatsApp draft",
-                    () => task(() => whatsapp(p.phone, w.body)),
-                    false,
-                  )}
+                {d.status === "draft_open" && sub("Check this chat before sending again.")}
                 {d.status === "failed" &&
                   btn(
                     "Retry",
@@ -1400,7 +1449,9 @@ export default function App() {
           false,
         )}
       {txt("WhatsApp", 18, ink, true)}
-      {sub("Manual drafts stay in History. Unofficial automatic sending can restrict your WhatsApp account. Use a secondary number and a consenting test recipient only.")}
+      {!demo && btn("WhatsApp queue · No PC needed", showQueue)}
+      {sub("Use the phone queue to review and send one wish at a time. Unofficial PC automation can restrict your WhatsApp account.")}
+      {data.whatsapp?.sender && sub("For phone-only delivery, disconnect automatic sending below. This stops new PC claims.")}
       {!demo && (data.whatsapp?.unavailable ? sub("Update the server to enable pairing.") : data.whatsapp?.sender ? (
         <>
           {txt(data.whatsapp.sender + " → " + data.whatsapp.recipient)}
@@ -1767,6 +1818,7 @@ export default function App() {
     </View>
   );
   const forms: Record<string, () => React.ReactNode> = {
+    "WhatsApp queue": outbox,
     Connections: connections,
     "Contact sync": syncScreen,
     Person: personForm,

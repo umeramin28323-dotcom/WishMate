@@ -5,12 +5,13 @@ import {bridge,links,withBridge} from '../src/whatsapp.ts'
 import {db} from '../src/store.ts'
 import {fake} from '../src/scheduler.ts'
 import {dispatch} from '../bridge/send.mjs'
+import {outbox} from '../src/outbox.ts'
 const url=new URL(process.env.DATABASE_URL)
 assert(['localhost','127.0.0.1'].includes(url.hostname) && url.pathname.startsWith('/wa_test_'))
 const owner=randomUUID(),id=randomUUID()
 const app=express()
 app.use('/bridge',bridge)
-app.use(express.json(),(_,r,next)=>{r.locals.session={owner};next()},links)
+app.use(express.json(),(q,r,next)=>{r.locals.session={owner:q.get('x-other')?'other':owner};next()},links,outbox)
 const server=app.listen(0,'127.0.0.1')
 await new Promise(resolve=>server.once('listening',resolve))
 const sender='+12025550101',recipient='+12025550102'
@@ -55,6 +56,37 @@ try{
   assert.equal((await post('/whatsapp',{},'DELETE')).status,204)
   assert.equal((await post('/bridge/poll')).status,403)
   console.log('PASS pairing, number checks, offline fallback, concurrent claim, single mock send, ack, revoke')
+  const queueUrl='http://127.0.0.1:'+server.address().port+'/whatsapp/queue'
+  const read=async(headers={})=>(await fetch(queueUrl,{headers})).json()
+  const act=async(item,action,headers={})=>fetch(queueUrl,{method:'POST',
+    headers:{'Content-Type':'application/json',...headers},
+    body:JSON.stringify({id:item.id,phone:item.phone,action})})
+  const entries=Array.from({length:50},(_,i)=>({id:id+'-'+i,assignmentId:id,localDate:'2026-12-31',body:'Draft '+i}))
+  await db.wish.createMany({data:entries})
+  await db.delivery.createMany({data:entries.map((w,i)=>({id:w.id,wishId:w.id,
+    channel:'whatsapp',status:'manual',attempts:1,next:new Date(1000+i)}))})
+  const {count:total,item}=await read()
+  assert.equal(total,50)
+  assert.equal(item.body,'Draft 0')
+  assert.equal((await read({'x-other':'1'})).count,0)
+  assert.equal((await act(item,'open',{'x-other':'1'})).status,409)
+  assert.equal((await act({...item,phone:sender},'open')).status,409)
+  assert.equal((await act(item,'sent')).status,409)
+  const opens=await Promise.all([act(item,'open'),act(item,'open')])
+  assert.deepEqual(opens.map(r=>r.status).sort(),[200,409])
+  assert.equal((await read()).item.status,'draft_open')
+  assert.equal((await act(item,'return')).status,200)
+  assert.equal((await act(item,'open')).status,200)
+  assert.equal((await act(item,'sent')).status,200)
+  assert.equal((await act(item,'sent')).status,409)
+  for(let i=1;i<50;i++){
+    const queue=await read()
+    assert.equal(queue.count,50-i)
+    assert.equal(queue.item.id,entries[i].id)
+    assert.equal((await act(queue.item,'skipped')).status,200)
+  }
+  assert.deepEqual(await read(),{count:0,item:null})
+  console.log('PASS 50 drafts, order, isolation, concurrent open, resume, return, confirm, skip')
 } finally {
   server.close()
   for(const table of [db.assignment,db.person,db.occasion,db.relationship])await table.deleteMany({where:{owner}})
