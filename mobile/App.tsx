@@ -302,6 +302,7 @@ export default function App() {
       },
       body: JSON.stringify(body),
     });
+    if (path === "whatsapp" && method === "GET" && res.status === 404) return { unavailable: true };
     if (res.status === 401) {
       reset();
       throw Error("Sign in again to continue.");
@@ -340,6 +341,7 @@ export default function App() {
       "schedule",
       "sender",
       "gmail",
+      ...(!demo ? ["whatsapp"] : []),
     ];
     const values = await Promise.all(
       keys.map((k) => api(k, "GET", undefined, key)),
@@ -608,7 +610,7 @@ export default function App() {
         {sub(
           data.gmail?.enabled
             ? "Latest 50 wishes"
-            : "Latest 50 wishes · mock channels",
+            : "Latest 50 wishes · simulated email",
         )}
         {["email", "whatsapp"].map((c) => (
           <View key={c} style={spread}>
@@ -619,7 +621,7 @@ export default function App() {
                 .filter(
                   (d: Row) =>
                     d.channel === c &&
-                    d.status === (c === "email" ? "accepted" : "manual"),
+                    (c === "email" ? d.status === "accepted" : ["manual", "bridge"].includes(d.status)),
                 ).length,
               16,
               brand,
@@ -862,7 +864,7 @@ export default function App() {
       {sub(
         data.gmail?.enabled
           ? "Latest 50 wishes"
-          : "Latest 50 wishes · Mock delivery only",
+          : "Latest 50 wishes · simulated email",
       )}
       {!history.length && sub("Your scheduled wishes will appear here.")}
       {history.map((w: Row) => {
@@ -1388,12 +1390,38 @@ export default function App() {
           false,
         )}
       {txt("WhatsApp", 18, ink, true)}
-      {sub(
-        "Manual · no linked account. Open a pending draft from History on Android, review it in WhatsApp and tap Send.",
-      )}
-      {sub(
-        "Automatic pairing is unavailable. Unofficial pairing may result in account restrictions.",
-      )}
+      {sub("Manual drafts stay in History. Unofficial automatic sending can restrict your WhatsApp account. Use a secondary number and a consenting test recipient only.")}
+      {!demo && (data.whatsapp?.unavailable ? sub("Update the server to enable pairing.") : data.whatsapp?.sender ? (
+        <>
+          {txt(data.whatsapp.sender + " → " + data.whatsapp.recipient)}
+          {sub(data.whatsapp.online ? "PC bridge online at last refresh" : "Waiting for PC bridge. Keep the PC awake.")}
+          {form.bridgeCode && (
+            <Text selectable style={{ color: ink, fontSize: 18 }}>
+              {form.bridgeCode}
+            </Text>
+          )}
+          {sub("Enter the private code on your own PC only. Disconnect to reset it. On WhatsApp, also log out under Linked devices.")}
+          {btn("Refresh status", () => task(() => load()), false)}
+          {btn("Disconnect automatic sending", () => task(async () => {
+            await api("whatsapp", "DELETE");
+            patch({ bridgeCode: "" });
+            await load();
+          }), false)}
+        </>
+      ) : (
+        <>
+          {field("bridgeSender", "Secondary WhatsApp number", "+923001234567")}
+          {field("bridgeRecipient", "Only send to this test number", "+923001234568")}
+          {sub("While linked, new WhatsApp wishes for this number send automatically without review. All other numbers stay manual.")}
+          {btn("Enable test and get PC code", () => task(async () => {
+            const result = await api("whatsapp", "POST", {
+              sender: form.bridgeSender?.trim(), recipient: form.bridgeRecipient?.trim(),
+            });
+            patch({bridgeCode: result.code});
+            await load();
+          }), false)}
+        </>
+      ))}
       {btn("View delivery history", () => go("History"), false)}
       {txt("Phone contacts", 18, ink, true)}
       {sub(
@@ -1598,7 +1626,7 @@ export default function App() {
                             )
                           : null}
                     </View>
-                    {on ? <Check color={brand} /> : txt("○", 22, muted)}
+                    {on ? <Check color={brand} /> : txt("â—‹", 22, muted)}
                   </Pressable>
                   {p &&
                     link("Unlink and keep person", () =>
@@ -1709,7 +1737,7 @@ export default function App() {
       {sub(
         gmail.enabled
           ? account?.email || "Gmail not connected"
-          : "Gmail unavailable · WhatsApp manual",
+          : "Gmail unavailable",
       )}
       {btn(
         "Sign out",
@@ -1819,7 +1847,7 @@ export default function App() {
             onPress={() => setNote("")}
             style={{ padding: 12, backgroundColor: soft }}
           >
-            {txt(note + "   ×", 14, brand, true)}
+            {txt(note + "   Ã—", 14, brand, true)}
           </Pressable>
         )}
         <ScrollView

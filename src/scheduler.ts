@@ -8,7 +8,7 @@ export type Store = {
   finish(id: string, status: string, next: Date, outcome:string): Promise<void>
 }
 export type Send = (channel: string, body: string, key: string) =>
-  Promise<'accepted' | 'temporary' | 'manual' | 'failed'>
+  Promise<'accepted' | 'temporary' | 'manual' | 'bridge' | 'failed'>
 
 export type Provider = (body:string,idempotencyKey:string)=>ReturnType<Send>
 export function adapters(email:Provider,whatsapp:Provider):Send{

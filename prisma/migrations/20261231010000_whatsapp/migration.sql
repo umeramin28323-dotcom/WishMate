@@ -1,0 +1,8 @@
+CREATE TABLE "WhatsAppLink" (
+ "owner" TEXT PRIMARY KEY REFERENCES "Account"("id") ON DELETE CASCADE,
+ "digest" TEXT NOT NULL UNIQUE,
+ "sender" TEXT NOT NULL,
+ "recipient" TEXT NOT NULL,
+ "created" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ "seen" TIMESTAMP(3)
+);

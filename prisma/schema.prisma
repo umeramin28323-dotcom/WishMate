@@ -72,6 +72,7 @@ model Tick {
 }
 
 model Account {
+  whatsapp       WhatsAppLink?
   gmail         Gmail?
   id            String         @id @default(uuid())
   googleSub     String?        @unique
@@ -209,4 +210,14 @@ model Gmail {
   automatic   Boolean  @default(false)
   reconnect   Boolean  @default(false)
   connectedAt DateTime @default(now())
+}
+
+model WhatsAppLink {
+  owner     String   @id
+  account   Account  @relation(fields: [owner], references: [id], onDelete: Cascade)
+  digest    String   @unique
+  sender    String
+  recipient String
+  created   DateTime @default(now())
+  seen      DateTime?
 }

@@ -1,8 +1,9 @@
+import {bridge,withBridge} from './whatsapp.ts'
 import {gmailSender} from './gmail.ts'
 import express from 'express'
 import { timingSafeEqual, createHmac } from 'node:crypto'
 import { db, store } from './store.ts'
-import { tick } from './scheduler.ts'
+import { tick, fake } from './scheduler.ts'
 import {accounts} from './accounts.ts'
 
 const production=process.env.NODE_ENV==='production'
@@ -19,6 +20,7 @@ app.get('/health/ready',async(_req,res)=>{
   try{await db.$queryRaw`SELECT 1`;res.status(200).json({status:'ready'})}
   catch{res.status(503).json({status:'unavailable'})}
 })
+app.use('/bridge',bridge)
 app.use('/v1',accounts(process.env.GOOGLE_CLIENT_ID?.trim()))
 app.post('/internal/tick',async(req,res)=>{
   const stamp=req.get('X-Time')||''
@@ -35,7 +37,11 @@ app.post('/internal/tick',async(req,res)=>{
     const result=await db.tick.createMany({skipDuplicates:true,
       data:[{id:nonce,expires:new Date(+now+130_000)}]})
     if(!result.count)return void res.sendStatus(409)
-    const attempted=await tick(store,process.env.SIM_TIME?new Date(process.env.SIM_TIME):now,process.env.GMAIL_ENABLED==='true'?gmailSender():undefined)
+    // A stopped PC must not strand unclaimed drafts or replay uncertain sends.
+    const stale={channel:'whatsapp',next:{lt:new Date(+now-300000)}}
+    await db.delivery.updateMany({where:{...stale,status:'bridge'},data:{status:'manual'}})
+    await db.delivery.updateMany({where:{...stale,status:'sending'},data:{status:'unknown'}})
+    const attempted=await tick(store,process.env.SIM_TIME?new Date(process.env.SIM_TIME):now,withBridge(process.env.GMAIL_ENABLED==='true'?gmailSender():fake))
     res.json({attempted})
   }catch(error){
     console.error('scheduler tick failed',error instanceof Error?error.name:'unknown')

@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict'
+import {randomUUID} from 'node:crypto'
+import express from 'express'
+import {bridge,links,withBridge} from '../src/whatsapp.ts'
+import {db} from '../src/store.ts'
+import {fake} from '../src/scheduler.ts'
+import {dispatch} from '../bridge/send.mjs'
+const url=new URL(process.env.DATABASE_URL)
+assert(['localhost','127.0.0.1'].includes(url.hostname) && url.pathname.startsWith('/wa_test_'))
+const owner=randomUUID(),id=randomUUID()
+const app=express()
+app.use('/bridge',bridge)
+app.use(express.json(),(_,r,next)=>{r.locals.session={owner};next()},links)
+const server=app.listen(0,'127.0.0.1')
+await new Promise(resolve=>server.once('listening',resolve))
+const sender='+12025550101',recipient='+12025550102'
+let code=''
+async function post(path,body={},method='POST'){
+  return fetch('http://127.0.0.1:'+server.address().port+path,{method,headers:{
+    'Content-Type':'application/json',Authorization:'Bearer '+code},body:JSON.stringify({sender,recipient,...body})})
+}
+try{
+  await db.account.create({data:{id:owner}})
+  assert.equal((await post('/bridge/poll')).status,401)
+  const pair=await post('/whatsapp')
+  assert.equal(pair.status,200)
+  code=(await pair.json()).code
+  assert.equal((await post('/whatsapp')).status,409)
+  assert.equal((await post('/bridge/poll',{sender:recipient})).status,403)
+  assert.equal((await post('/bridge/poll',{recipient:sender})).status,403)
+  const rel=await db.relationship.create({data:{owner,name:'Test'}})
+  const person=await db.person.create({data:{owner,name:'Test',relationshipId:rel.id,phone:recipient,gender:'other',zone:'UTC',language:'en',address:'auto',tone:'friendly',favourite:false,paused:false,leapMarch:false}})
+  const occasion=await db.occasion.create({data:{owner,name:'Test',kind:'custom',occurrence:id,minute:0,annual:false,confirmed:true,active:true}})
+  await db.assignment.create({data:{owner,id,personId:person.id,eventId:occasion.id,name:'Test',event:'custom',minute:0,startDate:'2026-01-01',channels:['whatsapp']}})
+  await db.wish.create({data:{id,assignmentId:id,localDate:'2026-12-31',body:'Mock only'}})
+  await db.delivery.create({data:{id,wishId:id,channel:'whatsapp',status:'unknown',attempts:1,next:new Date()}})
+  await db.attempt.create({data:{deliveryId:id,number:1,started:new Date(),status:'unknown'}})
+  const route=()=>withBridge(fake)('whatsapp','Mock only',id)
+  assert.equal(await route(),'manual')
+  assert.equal((await post('/bridge/poll')).status,200)
+  assert.equal(await route(),'bridge')
+  await db.delivery.update({where:{id},data:{status:'bridge'}})
+  const poll=async()=> (await (await post('/bridge/poll')).json()).job
+  const jobs=(await Promise.all([poll(),poll(),poll()])).filter(Boolean)
+  assert.equal(jobs.length,1)
+  let count=0
+  const client={info:{wid:{user:sender.slice(1)}},getNumberId:async n=>({_serialized:n+'@c.us'}),
+    sendMessage:async(to,text)=>{assert.equal(to,recipient.slice(1)+'@c.us');assert.equal(text,'Mock only');count++;return {id:{fromMe:true}}}}
+  await assert.rejects(dispatch(client,sender,sender,jobs[0],()=>{}))
+  assert.equal(await poll(),null)
+  await dispatch(client,sender,recipient,jobs[0],async id=>assert.equal((await post('/bridge/ack',{id})).status,204))
+  assert.equal(count,1)
+  assert.equal((await post('/bridge/ack',{id})).status,409)
+  assert.equal((await db.delivery.findUnique({where:{id}})).status,'accepted')
+  assert.equal((await post('/whatsapp',{},'DELETE')).status,204)
+  assert.equal((await post('/bridge/poll')).status,403)
+  console.log('PASS pairing, number checks, offline fallback, concurrent claim, single mock send, ack, revoke')
+} finally {
+  server.close()
+  for(const table of [db.assignment,db.person,db.occasion,db.relationship])await table.deleteMany({where:{owner}})
+  await db.account.deleteMany({where:{id:owner}})
+  await db.$disconnect()
+}

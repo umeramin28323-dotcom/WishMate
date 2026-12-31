@@ -1,3 +1,4 @@
+import {links} from './whatsapp.ts'
 import {defaults,people,apiError} from './people.ts'
 import {seedTemplates} from './library.ts'
 import {messages} from './message-api.ts'
@@ -68,6 +69,7 @@ export function accounts(clientId:string | undefined, verify = verifyGoogle, pro
     res.json(await db.account.update({where:{id:res.locals.session.owner},
       data:{language,theme,zone},select:profile}))
   })
+  router.use(links)
   router.use(gmailRoutes(provider))
   router.use(messages)
   router.use(people)

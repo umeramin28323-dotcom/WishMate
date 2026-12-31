@@ -134,9 +134,16 @@ Existing profile preferences, assignments and saved birthdays are retained. If a
 
 References are [Google server authorization](https://developers.google.com/identity/sign-in/android/offline-access) and [Gmail sending](https://developers.google.com/workspace/gmail/api/guides/sending).
 
-### WhatsApp feasibility
+### Personal WhatsApp test on Windows
 
-Android History opens a prefilled draft in WhatsApp. The owner chooses whether to send it. No linked Web session is stored. The [unofficial client's API](https://docs.wwebjs.dev/Client.html#requestPairingCode) documents phone pairing. Its [maintainers warn about account blocking](https://github.com/wwebjs/whatsapp-web.js). No live pairing has been attempted. A future isolated test with a dedicated test number would need to verify pairing on one device, encrypted session persistence across restarts, idle recovery, logout and zero recurring cost before considering automation.
+This optional unofficial bridge may lead to account restrictions. Use a dedicated secondary number and one consenting test recipient. Manual drafts remain available for other numbers. No message is sent by pairing alone.
+
+1. On Android open Settings > Gmail & WhatsApp. Enter the secondary sender and test recipient with country codes (for example +923001234567). Enable the test. Keep the private PC code safe. Disconnect and pair again if lost.
+2. On a trusted Windows PC with Node 22 and Google Chrome, run bridge/Start.cmd. Paste or type the code and confirm both numbers. On the secondary phone open WhatsApp > Linked devices > Link a device and scan the private QR shown on the PC. Never share the QR or code.
+3. Keep the PC awake, online and the terminal open. Refresh status in WishMate. Once online, schedule a new WhatsApp wish for the exact test recipient. Cloudflare checks due work every five minutes and the PC polls every 30 seconds. Timing is approximate. An offline bridge falls back to manual drafts. Check WhatsApp before resending anything marked unknown. Accepted means the client returned a message, not recipient delivery.
+4. Stop with Ctrl+C. For full revocation disconnect in WishMate and log out of the linked device on the secondary phone. A send already in progress may finish. The Chrome profile stays under %LOCALAPPDATA%/WishMate/secondary. The backend stores a code digest and the two numbers, never the WhatsApp Web session.
+
+For local integration tests use an isolated migrated PostgreSQL database on localhost with a name starting wa_test_ and run node --experimental-strip-types test/whatsapp.mjs with DATABASE_URL set. The sender is mocked.
 
 ### Checks
 
