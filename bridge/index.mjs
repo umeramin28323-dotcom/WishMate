@@ -4,16 +4,16 @@ import {createInterface} from 'node:readline/promises'
 import wa from 'whatsapp-web.js'
 import qr from 'qrcode-terminal'
 import {dispatch} from './send.mjs'
+import {askNumber} from './numbers.mjs'
 
 const base='https://wishmate-p1as.onrender.com/bridge/'
 const code=process.env.WISHMATE_PC_CODE
 delete process.env.WISHMATE_PC_CODE
 if(!/^[a-f0-9]{32}$/.test(code??''))throw Error('Start with Start.cmd and enter your private WishMate code.')
 const input=createInterface({input:process.stdin,output:process.stdout})
-const sender=(await input.question('Secondary sender with +country code: ')).trim()
-const recipient=(await input.question('Allowed test recipient with +country code: ')).trim()
+const sender=await askNumber(input,'Secondary WhatsApp sender')
+const recipient=await askNumber(input,'Test recipient',sender)
 input.close()
-if(![sender,recipient].every(n=>/^\+[1-9]\d{7,14}$/.test(n))||sender===recipient)throw Error('Invalid phone numbers.')
 const client=new wa.Client({
   authTimeoutMs:90000,
   authStrategy:new wa.LocalAuth({dataPath:join(process.env.LOCALAPPDATA,'WishMate','secondary')}),
