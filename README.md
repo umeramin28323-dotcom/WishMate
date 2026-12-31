@@ -136,7 +136,7 @@ References are [Google server authorization](https://developers.google.com/ident
 
 ### Android WhatsApp queue
 
-Open History > WhatsApp queue. For phone-only use, disconnect the optional PC bridge under Settings > Gmail & WhatsApp. The backend and scheduler still need internet access. The queue shows eligible manual drafts across all history pages, oldest queue time first. Open the next draft, verify the WhatsApp account and recipient, tap Send in WhatsApp, then return to WishMate and confirm. Confirmation records your own report, not a WhatsApp delivery receipt. If interrupted, check the chat before restoring a draft. Skip closes that wish without sending it.
+Open History > WhatsApp queue. For phone-only use, disconnect any existing PC bridge under Settings > Optional desktop test. The backend and scheduler still need internet access. The queue shows eligible manual drafts across all history pages, oldest queue time first. Open the next draft, verify the WhatsApp account and recipient, tap Send in WhatsApp, then return to WishMate and confirm. Confirmation records your own report, not a WhatsApp delivery receipt. If interrupted, check the chat before restoring a draft. Skip closes that wish without sending it.
 
 Only one draft can be opened at a time for each account. Paused people, inactive assignments, unconfirmed events and jobs already reserved for the PC bridge are excluded. The phone does not send unattended or use Accessibility permissions.
 
@@ -144,7 +144,7 @@ Only one draft can be opened at a time for each account. Paused people, inactive
 
 This optional unofficial bridge may lead to account restrictions. Use a dedicated secondary number and one consenting test recipient. Manual drafts remain available for other numbers. No message is sent by pairing alone.
 
-1. On Android open Settings > Gmail & WhatsApp. Enter the secondary sender and test recipient with country codes (for example +923001234567). Enable the test. Keep the private PC code safe. Disconnect and pair again if lost.
+1. On Android open Settings > Optional desktop test. Enter the secondary sender and test recipient with country codes (for example +923001234567). Enable the test. Keep the private PC code safe. Disconnect and pair again if lost.
 2. On a trusted Windows PC with Node 22 and Google Chrome, run bridge/Start.cmd. Paste or type the code and confirm both numbers. On the secondary phone open WhatsApp > Linked devices > Link a device and scan the private QR shown on the PC. Never share the QR or code.
 3. Keep the PC awake, online and the terminal open. Refresh status in WishMate. Once online, schedule a new WhatsApp wish for the exact test recipient. Cloudflare checks due work every five minutes and the PC polls every 30 seconds. Timing is approximate. An offline bridge falls back to manual drafts. Check WhatsApp before resending anything marked unknown. Accepted means the client returned a message, not recipient delivery.
 4. Stop with Ctrl+C. For full revocation disconnect in WishMate and log out of the linked device on the secondary phone. A send already in progress may finish. The Chrome profile stays under %LOCALAPPDATA%/WishMate/secondary. The backend stores a code digest and the two numbers, never the WhatsApp Web session.

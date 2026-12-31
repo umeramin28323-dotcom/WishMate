@@ -1369,6 +1369,45 @@ export default function App() {
     }
     throw Error("Check " + label + " and its country code.");
   }
+  const pcTest = () => (
+    <View style={box}>
+      {txt("Optional desktop test", 18, ink, true)}
+      {sub("This separate test requires a running PC. Unofficial automation can restrict your WhatsApp account. Only use a secondary number and a consenting test recipient.")}
+      {!demo && (data.whatsapp?.unavailable ? sub("Update the server to enable pairing.") : data.whatsapp?.sender ? (
+        <>
+          {txt(data.whatsapp.sender + " → " + data.whatsapp.recipient)}
+          {sub(data.whatsapp.online ? "PC bridge online at last refresh" : "Waiting for PC bridge. Keep the PC awake.")}
+          {form.bridgeCode && (
+            <Text selectable style={{ color: ink, fontSize: 18 }}>
+              {form.bridgeCode}
+            </Text>
+          )}
+          {sub("Enter the private code on your own PC only. Disconnect to reset it. On WhatsApp, also log out under Linked devices.")}
+          {btn("Refresh status", () => task(() => load()), false)}
+          {btn("Disconnect automatic sending", () => task(async () => {
+            await api("whatsapp", "DELETE");
+            patch({ bridgeCode: "" });
+            await load();
+          }), false)}
+        </>
+      ) : (
+        <>
+          {sub("Both numbers are required. Use 03… for Pakistan or include the country code with +.")}
+          {field("bridgeSender", "Secondary WhatsApp number", "Enter the number that sends wishes")}
+          {field("bridgeRecipient", "Test recipient number", "Enter a different number to receive wishes")}
+          {sub("While linked, new WhatsApp wishes for this number send automatically without review. All other numbers stay manual.")}
+          {btn("Enable test and get PC code", () => task(async () => {
+            const sender = testNumber(form.bridgeSender, "your secondary WhatsApp number");
+            const recipient = testNumber(form.bridgeRecipient, "the test recipient number");
+            if (sender === recipient) throw Error("Use a different number for the test recipient.");
+            const result = await api("whatsapp", "POST", { sender, recipient });
+            patch({bridgeCode: result.code});
+            await load();
+          }), false)}
+        </>
+      ))}
+    </View>
+  );
   const connections = () => (
     <View style={box}>
       {txt("Gmail", 18, ink, true)}
@@ -1449,42 +1488,14 @@ export default function App() {
           false,
         )}
       {txt("WhatsApp", 18, ink, true)}
-      {!demo && btn("WhatsApp queue · No PC needed", showQueue)}
-      {sub("Use the phone queue to review and send one wish at a time. Unofficial PC automation can restrict your WhatsApp account.")}
-      {data.whatsapp?.sender && sub("For phone-only delivery, disconnect automatic sending below. This stops new PC claims.")}
-      {!demo && (data.whatsapp?.unavailable ? sub("Update the server to enable pairing.") : data.whatsapp?.sender ? (
+      {sub("Open a wish, review the recipient and tap Send in WhatsApp. No pairing code is required.")}
+      {!demo && btn("Open WhatsApp queue", showQueue)}
+      {!demo && data.whatsapp?.sender && (
         <>
-          {txt(data.whatsapp.sender + " → " + data.whatsapp.recipient)}
-          {sub(data.whatsapp.online ? "PC bridge online at last refresh" : "Waiting for PC bridge. Keep the PC awake.")}
-          {form.bridgeCode && (
-            <Text selectable style={{ color: ink, fontSize: 18 }}>
-              {form.bridgeCode}
-            </Text>
-          )}
-          {sub("Enter the private code on your own PC only. Disconnect to reset it. On WhatsApp, also log out under Linked devices.")}
-          {btn("Refresh status", () => task(() => load()), false)}
-          {btn("Disconnect automatic sending", () => task(async () => {
-            await api("whatsapp", "DELETE");
-            patch({ bridgeCode: "" });
-            await load();
-          }), false)}
+          {sub("Automatic test delivery is linked for one recipient. Disconnect to review all future wishes on this phone.")}
+          {btn("Manage linked device", () => open("PC test"), false)}
         </>
-      ) : (
-        <>
-          {sub("Both numbers are required. Use 03… for Pakistan or include the country code with +.")}
-          {field("bridgeSender", "Secondary WhatsApp number", "Enter the number that sends wishes")}
-          {field("bridgeRecipient", "Test recipient number", "Enter a different number to receive wishes")}
-          {sub("While linked, new WhatsApp wishes for this number send automatically without review. All other numbers stay manual.")}
-          {btn("Enable test and get PC code", () => task(async () => {
-            const sender = testNumber(form.bridgeSender, "your secondary WhatsApp number");
-            const recipient = testNumber(form.bridgeRecipient, "the test recipient number");
-            if (sender === recipient) throw Error("Use a different number for the test recipient.");
-            const result = await api("whatsapp", "POST", { sender, recipient });
-            patch({bridgeCode: result.code});
-            await load();
-          }), false)}
-        </>
-      ))}
+      )}
       {btn("View delivery history", () => go("History"), false)}
       {txt("Phone contacts", 18, ink, true)}
       {sub(
@@ -1802,6 +1813,7 @@ export default function App() {
           ? account?.email || "Gmail not connected"
           : "Gmail unavailable",
       )}
+      {!demo && link("Optional desktop test", () => open("PC test"))}
       {btn(
         "Sign out",
         () =>
@@ -1820,6 +1832,7 @@ export default function App() {
   const forms: Record<string, () => React.ReactNode> = {
     "WhatsApp queue": outbox,
     Connections: connections,
+    "PC test": pcTest,
     "Contact sync": syncScreen,
     Person: personForm,
     Assign: assignmentForm,
