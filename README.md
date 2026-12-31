@@ -141,3 +141,19 @@ Android History opens a prefilled draft in WhatsApp. The owner chooses whether t
 ### Checks
 
 Run npm.cmd run integration with the local Compose database. The suite disables live email, injects a fake provider and checks encrypted credentials, owner isolation, test recipient restriction, scheduled send deduplication and disconnect. Run node mobile/connections-test.mjs with the demo running to exercise the sample phone book in Chrome. Real Android contacts, Google consent, provider delivery and WhatsApp pairing remain unverified.
+
+## Render deployment and scheduled jobs
+
+Use render.yaml in the repository root to create the free Docker web service. Enter the direct Neon connection URL including TLS parameters in DATABASE_URL and the Google web OAuth client ID in GOOGLE_CLIENT_ID. Use a dedicated empty database for the first deployment. The container applies pending migrations before listening on PORT. It never runs the demo seed. Keep SIM_TIME unset. Gmail is disabled for initial mock testing. Review schedules before enabling live delivery.
+
+Check /health/live and /health/ready on the public service. The readiness check queries PostgreSQL. For a native build set EXPO_PUBLIC_API_URL to the public HTTPS origin without /v1 and disable EXPO_PUBLIC_DEMO. Keep database and scheduler secrets out of mobile builds.
+
+The web Blueprint does not provision a paid Render cron job. To activate the five-minute schedule, use a Cloudflare Workers Free account. From scheduler/ run the following commands with Wrangler. Enter the Render service HTTPS origin for WISHMATE_URL and copy the generated Render TICK_SECRET into the matching Worker secret. Use one scheduler per environment.
+
+    npx wrangler login
+    npx wrangler secret put WISHMATE_URL
+    npx wrangler secret put TICK_SECRET
+    npx wrangler deploy
+    npx wrangler tail
+
+The worker signs POST /internal/tick with a timestamp and unique nonce. A manual run with npm run tick requires both variables in the shell and processes due work. Validate with mock delivery first. Check Worker logs for successful attempts, including zero when no wishes are due. Free service sleep, cold starts and provider quotas can delay delivery. Disable the Worker schedule before maintenance. Revert application code only to a schema-compatible commit.

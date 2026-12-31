@@ -48,6 +48,12 @@ try {
   const rows=await db.delivery.findMany()
   assert.deepEqual(rows.map(d=>d.status).sort(),['accepted','accepted','manual','manual'])
   assert.ok(rows.every(d=>d.attempts===1))
+  const origin=new URL(endpoint).origin
+  for(const route of ['/health/live','/health/ready'])assert.equal((await fetch(origin+route)).status,200)
+  const worker=(await import('../scheduler/worker.js')).default
+  await worker.scheduled({}, {WISHMATE_URL:origin,TICK_SECRET:process.env.TICK_SECRET})
+  assert.equal(await db.delivery.count(),4)
+  console.log('PASS health and scheduled worker')
   const nonce=randomUUID()
   assert.deepEqual((await Promise.all([post(nonce),post(nonce)])).map(r=>r.status).sort(),[200,409])
   assert.equal(await run(),0)
