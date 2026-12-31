@@ -2,7 +2,6 @@ import {join} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
 import {createInterface} from 'node:readline/promises'
 import wa from 'whatsapp-web.js'
-import qr from 'qrcode-terminal'
 import {dispatch} from './send.mjs'
 import {askNumber} from './numbers.mjs'
 
@@ -15,10 +14,10 @@ const sender=await askNumber(input,'Secondary WhatsApp sender')
 const recipient=await askNumber(input,'Test recipient',sender)
 input.close()
 const client=new wa.Client({
-  authTimeoutMs:90000,
+  authTimeoutMs:120000,
   authStrategy:new wa.LocalAuth({dataPath:join(process.env.LOCALAPPDATA,'WishMate','secondary')}),
   webVersionCache:{type:'none'},
-  puppeteer:{executablePath:join(process.env.ProgramFiles,'Google','Chrome','Application','chrome.exe'),headless:true},
+  puppeteer:{executablePath:join(process.env.ProgramFiles,'Google','Chrome','Application','chrome.exe'),headless:false,defaultViewport:null},
 })
 let running=false
 async function request(action,id){
@@ -34,10 +33,9 @@ async function stop(message){
   await client.destroy().catch(()=>{})
   process.exit()
 }
-client.on('qr',value=>{
-  console.log('Scan only on the secondary phone in WhatsApp > Linked devices. Never share this QR.')
-  qr.generate(value,{small:true})
-})
+client.once('qr',()=>console.log('Scan the QR in Chrome with the secondary phone.'))
+client.on('authenticated',()=>console.log('WhatsApp authenticated. Waiting for sync...'))
+client.on('loading_screen',percent=>console.log('Syncing WhatsApp: '+percent+'%'))
 client.on('disconnected',()=>stop('WhatsApp disconnected.'))
 client.on('auth_failure',()=>stop('WhatsApp login failed.'))
 process.once('SIGINT',()=>stop('Bridge stopped.'))
@@ -64,4 +62,9 @@ client.on('ready',async()=>{
     await delay(30000)
   }
 })
-client.initialize().catch(()=>stop('Cannot start WhatsApp Web. Check Chrome, network and other open bridges.'))
+console.log('Opening WhatsApp Web in Chrome. Use your secondary phone > Linked devices > Link a device.')
+console.log('Keep Chrome and this terminal open. Never share your QR.')
+client.initialize().catch(error=>stop(
+  String(error).toLowerCase().includes('timeout') || error?.name==='TimeoutError'
+    ? 'WhatsApp Web timed out. Check the network and restart Start.cmd.'
+    : 'Cannot start WhatsApp Web. Check Chrome, network and other open bridges.'))
