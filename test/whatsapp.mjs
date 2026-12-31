@@ -2,8 +2,9 @@ import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
 import express from 'express'
 import {bridge,links,withBridge} from '../src/whatsapp.ts'
-import {db} from '../src/store.ts'
-import {fake} from '../src/scheduler.ts'
+import {db,store} from '../src/store.ts'
+import {fake,tick} from '../src/scheduler.ts'
+import {plans} from '../src/plans.ts'
 import {dispatch} from '../bridge/send.mjs'
 import {outbox} from '../src/outbox.ts'
 const url=new URL(process.env.DATABASE_URL)
@@ -11,7 +12,7 @@ assert(['localhost','127.0.0.1'].includes(url.hostname) && url.pathname.startsWi
 const owner=randomUUID(),id=randomUUID()
 const app=express()
 app.use('/bridge',bridge)
-app.use(express.json(),(q,r,next)=>{r.locals.session={owner:q.get('x-other')?'other':owner};next()},links,outbox)
+app.use(express.json(),(q,r,next)=>{r.locals.session={owner:q.get('x-other')?'other':owner};next()},links,outbox,plans)
 const server=app.listen(0,'127.0.0.1')
 await new Promise(resolve=>server.once('listening',resolve))
 const sender='+12025550101',recipient='+12025550102'
@@ -87,8 +88,41 @@ try{
   }
   assert.deepEqual(await read(),{count:0,item:null})
   console.log('PASS 50 drafts, order, isolation, concurrent open, resume, return, confirm, skip')
+  process.env.SIM_TIME='2027-01-01T00:00:00.000Z'
+  const planUrl=queueUrl.replace('/queue','/plans')
+  const list=async()=> (await fetch(planUrl)).json()
+  const plan=(body,headers={})=>fetch(planUrl,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body)})
+  await db.person.update({where:{id:person.id},data:{zone:'Asia/Karachi'}})
+  await db.occasion.update({where:{id:occasion.id},data:{date:'2027-01-16'}})
+  assert.deepEqual(await list(),[])
+  await db.occasion.update({where:{id:occasion.id},data:{date:'2027-01-02'}})
+  const [upcoming]=await list()
+  assert.equal(upcoming.next,'2027-01-01T19:00:00.000Z')
+  const open={action:'open',assignmentId:id,next:upcoming.next,phone:recipient}
+  assert.equal((await plan(open,{'x-other':'1'})).status,409)
+  assert.equal((await plan({...open,phone:sender})).status,409)
+  assert.equal((await plan(open)).status,422)
+  await db.template.create({data:{owner,eventId:occasion.id,gender:'all',ageGroup:'all',language:'en',tone:'all',address:'all',active:true,body:'Hello {{FullName}}'}})
+  const responses=await Promise.all([plan(open),plan(open)])
+  assert.deepEqual(responses.map(r=>r.status).sort(),[200,409])
+  assert.deepEqual(await responses.find(r=>r.ok).json(),{phone:recipient,body:'Hello Test'})
+  assert.equal((await list())[0].status,'wa_review')
+  const release={id:upcoming.id,action:'release'}
+  assert.equal((await plan(release)).status,200)
+  assert.equal((await plan(open)).status,200)
+  assert.equal((await plan({id:upcoming.id,action:'confirm'})).status,200)
+  assert.equal((await list())[0].status,'wa_planned')
+  process.env.SIM_TIME='2027-01-01T19:00:30.000Z'
+  const scoped={...store,people:async()=> (await store.people()).filter(a=>a.owner===owner)}
+  let attempts=0
+  await tick(scoped,new Date(process.env.SIM_TIME),async()=>{attempts++;return 'accepted'})
+  assert.equal(attempts,0)
+  assert.equal((await plan(release)).status,200)
+  assert.equal((await read()).item.id,upcoming.id)
+  console.log('PASS 14-day window, Karachi time, owner checks, reservation race, release and cron deduplication')
 } finally {
   server.close()
+  await db.template.deleteMany({where:{owner}})
   for(const table of [db.assignment,db.person,db.occasion,db.relationship])await table.deleteMany({where:{owner}})
   await db.account.deleteMany({where:{id:owner}})
   await db.$disconnect()

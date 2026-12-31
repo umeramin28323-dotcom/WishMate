@@ -1,3 +1,4 @@
+import {plans} from './plans.ts'
 import {links} from './whatsapp.ts'
 import {outbox} from './outbox.ts'
 import {defaults,people,apiError} from './people.ts'
@@ -72,6 +73,7 @@ export function accounts(clientId:string | undefined, verify = verifyGoogle, pro
   })
   router.use(links)
   router.use(outbox)
+  router.use(plans)
   router.use(gmailRoutes(provider))
   router.use(messages)
   router.use(people)

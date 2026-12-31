@@ -134,6 +134,12 @@ Existing profile preferences, assignments and saved birthdays are retained. If a
 
 References are [Google server authorization](https://developers.google.com/identity/sign-in/android/offline-access) and [Gmail sending](https://developers.google.com/workspace/gmail/api/guides/sending).
 
+### Schedule ahead on personal WhatsApp
+
+Open History > Schedule in WhatsApp to review eligible wishes up to 14 days ahead. The time shown is the device-local equivalent of the recipient's event time. Open a draft, choose personal WhatsApp if Android asks, and verify the active sender and chat. Press and hold Send, choose the displayed date and time, then confirm in WhatsApp. A short tap sends immediately. See [WhatsApp scheduling instructions](https://faq.whatsapp.com/26520821867570209/?cms_platform=android).
+
+Return to WishMate and tap I scheduled it. WishMate reserves the WhatsApp occurrence before handoff so a cron tick cannot send it again. This is a user report. WishMate cannot read, cancel or verify the native schedule. Check Scheduled messages in WhatsApp after interruption. If the feature is unavailable, restore the wish. To change a scheduled wish, cancel it in WhatsApp before restoring or editing it in WishMate. Disconnect the optional PC bridge first for phone-only use.
+
 ### Android WhatsApp queue
 
 Open History > WhatsApp queue. For phone-only use, disconnect any existing PC bridge under Settings > Optional desktop test. The backend and scheduler still need internet access. The queue shows eligible manual drafts across all history pages, oldest queue time first. Open the next draft, verify the WhatsApp account and recipient, tap Send in WhatsApp, then return to WishMate and confirm. Confirmation records your own report, not a WhatsApp delivery receipt. If interrupted, check the chat before restoring a draft. Skip closes that wish without sending it.

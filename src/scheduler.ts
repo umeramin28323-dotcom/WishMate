@@ -30,7 +30,7 @@ function local(now: Date, zone: string) {
     minute:Number(value('hour'))*60 + Number(value('minute'))}
 }
 
-function occurrence(p:Assignment, today:string, minute:number) {
+export function occurrence(p:Assignment, today:string, minute:number) {
   const birthday = p.event === 'birthday'
   const year=Number(today.slice(0,4))
   let date=calendar(p,year)

@@ -303,6 +303,8 @@ export default function App() {
       body: JSON.stringify(body),
     });
     if (path === "whatsapp" && method === "GET" && res.status === 404) return { unavailable: true };
+    if (path === "whatsapp/plans" && res.status === 409)
+      throw Error("This wish changed or is already reserved. Refresh before continuing.");
     if (path === "whatsapp/queue" && res.status === 409)
       throw Error("Queue changed. Refresh before continuing.");
     if (res.status === 401) {
@@ -860,6 +862,64 @@ export default function App() {
         ))}
     </>
   );
+  const showPlans = () => task(async () => {
+    const plans = await api("whatsapp/plans");
+    open("Schedule in WhatsApp", { plans });
+  });
+  const planAction = (item: Row, action: "open" | "confirm" | "release") =>
+    task(async () => {
+      const result = await api("whatsapp/plans", "POST", action === "open"
+        ? { action, assignmentId: item.assignmentId, next: item.next, phone: item.phone }
+        : { action, id: item.id });
+      const plans = await api("whatsapp/plans");
+      open("Schedule in WhatsApp", { plans });
+      if (action === "open") {
+        try {
+          await whatsapp(result.phone, result.body);
+        } catch {
+          setNote("WhatsApp did not open. Restore this wish if it was not scheduled.");
+        }
+      }
+      const history = await api("history");
+      setData((previous) => ({ ...previous, history }));
+    });
+  const plansScreen = () => (
+    <>
+      <View style={box}>
+        {txt("Next 14 days", 20, ink, true)}
+        {sub("Choose a wish to open personal WhatsApp. Check the account and chat. Press and hold Send, choose the phone time below and confirm. A short tap sends immediately.")}
+        {sub("Return here to mark it scheduled. If scheduling is unavailable, restore the wish and use the queue when due.")}
+        {btn("Refresh wishes", showPlans, false)}
+      </View>
+      {!form.plans.length && sub("No upcoming WhatsApp wishes in the next 14 days. Assign a confirmed event with the WhatsApp channel to a contact.")}
+      {form.plans.map((item: Row) => (
+        <View key={item.id} style={box}>
+          {txt(item.name + " · " + item.event, 17, ink, true)}
+          {sub(item.phone)}
+          {txt(new Date(item.next).toLocaleString("en-GB", {
+            day: "numeric", month: "short", year: "numeric",
+            hour: "2-digit", minute: "2-digit", hour12: true,
+          }), 18, brand, true)}
+          {sub("Phone time · " + Intl.DateTimeFormat().resolvedOptions().timeZone)}
+          {!!item.body && txt(item.body)}
+          {item.status === "available" ? (
+            btn("Open draft in WhatsApp", () => planAction(item, "open"))
+          ) : (
+            <>
+              {item.status === "wa_review" ? (
+                <>
+                  {sub("Check Scheduled messages in WhatsApp. This wish is on hold to avoid a duplicate.")}
+                  {btn("I scheduled it", () => planAction(item, "confirm"))}
+                </>
+              ) : txt("Marked scheduled by you", 15, brand, true)}
+              {sub("WishMate cannot cancel or edit messages inside WhatsApp. Remove the schedule there before restoring here.")}
+              {btn("Not scheduled or cancelled · Restore", () => planAction(item, "release"), false)}
+            </>
+          )}
+        </View>
+      ))}
+    </>
+  );
   const showQueue = () => task(async () => {
     const queue = await api("whatsapp/queue");
     open("WhatsApp queue", { queue });
@@ -915,7 +975,8 @@ export default function App() {
   const logs = (
     <>
       {title("Wish history")}
-      {!demo && btn("WhatsApp queue", showQueue)}
+      {!demo && btn("Schedule in WhatsApp", showPlans)}
+      {!demo && btn("WhatsApp queue", showQueue, false)}
       {sub(
         data.gmail?.enabled
           ? "Latest 50 wishes"
@@ -946,7 +1007,7 @@ export default function App() {
                 {txt(
                   (d.channel === "email" ? "Email" : "WhatsApp") +
                     " · " +
-                    (d.status === "user_sent" ? "Marked sent by you" : d.status === "draft_open" ? "Awaiting confirmation" : d.status) +
+                    (d.status === "wa_review" ? "Check WhatsApp schedule" : d.status === "wa_planned" ? "Marked scheduled by you" : d.status === "user_sent" ? "Marked sent by you" : d.status === "draft_open" ? "Awaiting confirmation" : d.status) +
                     " · " +
                     d.attempts +
                     " attempts",
@@ -1488,8 +1549,9 @@ export default function App() {
           false,
         )}
       {txt("WhatsApp", 18, ink, true)}
-      {sub("Open a wish, review the recipient and tap Send in WhatsApp. No pairing code is required.")}
-      {!demo && btn("Open WhatsApp queue", showQueue)}
+      {!demo && btn("Schedule in WhatsApp", showPlans)}
+      {sub("Schedule up to 14 days ahead in personal WhatsApp. Use the queue for wishes already due.")}
+      {!demo && btn("Open WhatsApp queue", showQueue, false)}
       {!demo && data.whatsapp?.sender && (
         <>
           {sub("Automatic test delivery is linked for one recipient. Disconnect to review all future wishes on this phone.")}
@@ -1830,6 +1892,7 @@ export default function App() {
     </View>
   );
   const forms: Record<string, () => React.ReactNode> = {
+    "Schedule in WhatsApp": plansScreen,
     "WhatsApp queue": outbox,
     Connections: connections,
     "PC test": pcTest,
