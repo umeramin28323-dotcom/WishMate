@@ -1,4 +1,4 @@
-import {personalSender} from './personal.ts'
+import {personalSender,runPersonalTest} from './personal.ts'
 import {restoreDevice,shutdownDevices} from './personal-device.ts'
 import {bridge,withBridge} from './whatsapp.ts'
 import {gmailSender} from './gmail.ts'
@@ -44,7 +44,7 @@ app.post('/internal/tick',async(req,res)=>{
     await db.delivery.updateMany({where:{...stale,status:'bridge'},data:{status:'manual'}})
     await db.delivery.updateMany({where:{...stale,status:'sending'},data:{status:'unknown'}})
     const attempted=await tick(store,process.env.SIM_TIME?new Date(process.env.SIM_TIME):now,personalSender(withBridge(process.env.GMAIL_ENABLED==='true'?gmailSender():fake)))
-    res.json({attempted})
+    res.json({attempted:attempted+await runPersonalTest()})
   }catch(error){
     console.error('scheduler tick failed',error instanceof Error?error.name:'unknown')
     res.sendStatus(503)

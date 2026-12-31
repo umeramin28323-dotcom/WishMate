@@ -20,12 +20,30 @@ async function status(r:express.Response){
   const approved=d.approved.map(v=>v.split('|')[0])
   const people=await db.person.findMany({where:{owner:d.owner,id:{in:approved},paused:false},select:{id:true,phone:true}})
   return {state:!d.linkedAt?'pairing':connected(d)?'connected':'offline',
-    phone:d.phone,linked:!!d.linkedAt,automatic:!!d.enabledAt,
+    phone:d.phone,linked:!!d.linkedAt,automatic:!!d.enabledAt,testPhone:d.testPhone,testStatus:d.testStatus,
     approved:people.filter(p=>p.phone && d.approved.includes(approval(p.id,p.phone))).map(p=>p.id)}
 }
 export function personalRoutes(start=launch){
   const router=express.Router()
   router.get('/personal',async(_,r)=>{r.json(await status(r))})
+  router.post('/personal/test',async(q,r)=>{
+    if(!enabled(r))return void r.sendStatus(403)
+    const input=z.object({phone:z.string().regex(/^\+[1-9]\d{7,14}$/)}).strict().safeParse(q.body)
+    if(!input.success)return void r.sendStatus(400)
+    const d=await db.personalDevice.findUnique({where:{owner:owner(r)}})
+    if(!d?.linkedAt || !connected(d) || d.phone===input.data.phone)
+      return void r.status(409).json({error:'Check the connection and receiving number.'})
+    const result=await db.personalDevice.updateMany({where:{id:d.id,testStatus:null},
+      data:{testPhone:input.data.phone,testAt:new Date(),testStatus:'queued'}})
+    if(!result.count)return void r.status(409).json({error:'Test already requested. Refresh status.'})
+    r.status(202).json(await status(r))
+  })
+  router.delete('/personal/test',async(_,r)=>{
+    if(!enabled(r))return void r.sendStatus(403)
+    await db.personalDevice.updateMany({where:{owner:owner(r),testStatus:'queued'},
+      data:{testStatus:null,testPhone:null,testAt:null}})
+    r.json(await status(r))
+  })
   router.post('/personal',async(q,r)=>{
     if(!enabled(r))return void r.sendStatus(403)
     const parsed=z.object({phone:z.string().regex(/^\+[1-9]\d{7,14}$/)}).strict().safeParse(q.body)
@@ -71,6 +89,29 @@ export function personalRoutes(start=launch){
     r.json(await status(r))
   })
   return router
+}
+
+export async function runPersonalTest(send=deliverPersonal){
+  const config=configuration()
+  if(!config)return 0
+  const d=await db.personalDevice.findUnique({where:{owner:config.owner}})
+  if(!d?.linkedAt || d.testStatus!=='queued' || !d.testPhone || !d.testAt)return 0
+  const where={id:d.id,testStatus:'queued',testPhone:d.testPhone,testAt:d.testAt}
+  if(Date.now()-d.testAt.getTime()>900000){
+    await db.personalDevice.updateMany({where,data:{testStatus:null,testAt:null,testPhone:null}})
+    return 0
+  }
+  if(!connected(d)){
+    await launch(d).catch(()=>{})
+    return 0
+  }
+  // Reserve before I/O. Never replay if the process exits after submitting.
+  const claim=await db.personalDevice.updateMany({where,data:{testStatus:'unknown'}})
+  if(!claim.count)return 0
+  const result=await send(d,d.testPhone,'WishMate test - scheduled from the server.').catch(()=>'unknown')
+  await db.personalDevice.updateMany({where:{id:d.id,testStatus:'unknown'},
+    data:{testStatus:result==='temporary'?'queued':result}})
+  return 1
 }
 
 // A thrown error after the send begins is ambiguous. The scheduler records

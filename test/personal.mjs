@@ -5,7 +5,7 @@ import express from 'express'
 import {setTimeout as wait} from 'node:timers/promises'
 import {db,store} from '../src/store.ts'
 import {fake,tick} from '../src/scheduler.ts'
-import {personalRoutes,personalSender} from '../src/personal.ts'
+import {personalRoutes,personalSender,runPersonalTest} from '../src/personal.ts'
 import {deviceState} from '../src/device-state.ts'
 import {launch,shutdownDevices,connected} from '../src/personal-device.ts'
 import {links} from '../src/whatsapp.ts'
@@ -82,6 +82,25 @@ try{
   await launch(saved,false,factory)
   assert(connected(saved))
   console.log('PASS encrypted PostgreSQL credentials, key updates, deletion and reconnect')
+  const test=(method='POST',other=false)=>call(method,{phone:recipient},other,'personal/test')
+  assert.equal((await test('POST',true))[0],403)
+  assert.equal((await test())[0],202)
+  assert.equal((await test('DELETE'))[1].testStatus,null)
+  assert.equal((await runPersonalTest()),0)
+  assert.equal((await test())[0],202)
+  assert.equal((await test())[0],409)
+  let calls=0
+  const submit=()=>runPersonalTest(async(_,to,body)=>{
+    calls++
+    assert.equal(to,recipient)
+    assert.match(body,/WishMate test/)
+    return 'accepted'
+  })
+  await Promise.all([submit(),submit(),submit()])
+  assert.equal(calls,1)
+  assert.equal((await call())[1].testStatus,'accepted')
+  assert.equal((await call())[1].automatic,false)
+  console.log('PASS one-time cron test, cancellation and concurrent claims')
   const relation=await db.relationship.create({data:{owner,name:'Friend'}})
   const now=new Date()
   const person=await db.person.create({data:{owner,name:'Sam',gender:'other',phone:recipient,relationshipId:relation.id,

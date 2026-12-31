@@ -232,6 +232,9 @@ model PersonalDevice {
   enabledAt DateTime?
   approved  String[]       @default([])
   createdAt DateTime       @default(now())
+  testPhone  String?
+  testStatus String?
+  testAt     DateTime?
   secrets   DeviceSecret[]
 }
 

@@ -1474,6 +1474,26 @@ export default function App() {
             {btn("Refresh status", () => personalAction(), false)}
             {d.linked && (
               <>
+                {txt("One-time delivery test", 17, ink, true)}
+                {d.testStatus ? (
+                  <>
+                    {sub("Test to " + d.testPhone + " · " + d.testStatus)}
+                    {d.testStatus === "queued" && btn("Cancel test", () => task(async () => {
+                      showPersonal(await api("personal/test", "DELETE"));
+                    }), false)}
+                    {d.testStatus === "accepted" && sub("Check the receiving phone to confirm delivery.")}
+                  </>
+                ) : d.state === "connected" ? (
+                  <>
+                    {field("testPhone", "Your receiving number", "03 or +country code")}
+                    {sub("The next server check sends one WishMate test message. Birthday settings stay unchanged.")}
+                    {btn("Queue one test message", () => task(async () => {
+                      const phone = testNumber(form.testPhone, "your receiving number");
+                      if (phone === d.phone) throw Error("Use a different receiving number.");
+                      showPersonal(await api("personal/test", "POST", {phone}));
+                    }), false)}
+                  </>
+                ) : sub("Refresh when WhatsApp has reconnected.")}
                 {txt(d.automatic ? "Automatic birthdays enabled" : "Automatic sending off", 16, ink, true)}
                 {sub("Select contacts below. Only future birthdays assigned to WhatsApp will send automatically. The server checks every five minutes. No PC required.")}
                 {eligible.length ? multi("approved", eligible.map((p: Row) => p.id),
