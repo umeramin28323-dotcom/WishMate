@@ -17,7 +17,12 @@ links.post('/whatsapp',async(q,r)=>{
   const input=z.object({sender:number,recipient:number}).strict().safeParse(q.body)
   if(!input.success || input.data.sender===input.data.recipient)return void r.sendStatus(400)
   const code=randomBytes(16).toString('hex')
-  const added=await db.whatsAppLink.createMany({data:[{owner:owner(r),...input.data,digest:digest(code)}],skipDuplicates:true})
+  const added=await db.$transaction(async tx=>{
+    const id=owner(r)
+    await tx.$queryRaw`SELECT "id" FROM "Account" WHERE "id" = ${id} FOR UPDATE`
+    if(await tx.personalDevice.findUnique({where:{owner:id}}))return {count:0}
+    return tx.whatsAppLink.createMany({data:[{owner:id,...input.data,digest:digest(code)}],skipDuplicates:true})
+  })
   if(!added.count)return void r.sendStatus(409)
   r.json({code})
 })

@@ -303,6 +303,7 @@ export default function App() {
       body: JSON.stringify(body),
     });
     if (path === "whatsapp" && method === "GET" && res.status === 404) return { unavailable: true };
+    if (path === "personal" && res.status === 404) return { state: "disabled" };
     if (path === "whatsapp/plans" && res.status === 409)
       throw Error("This wish changed or is already reserved. Refresh before continuing.");
     if (path === "whatsapp/queue" && res.status === 409)
@@ -975,7 +976,7 @@ export default function App() {
   const logs = (
     <>
       {title("Wish history")}
-      {!demo && btn("Schedule in WhatsApp", showPlans)}
+      {!demo && btn("Schedule in WhatsApp", showPlans, false)}
       {!demo && btn("WhatsApp queue", showQueue, false)}
       {sub(
         data.gmail?.enabled
@@ -1430,6 +1431,67 @@ export default function App() {
     }
     throw Error("Check " + label + " and its country code.");
   }
+  const showPersonal = (result: Row) =>
+    open("Personal WhatsApp", { device: result, approved: result.approved || [], pairCode: result.code });
+  const personalAction = (method = "GET") => task(async () => {
+    const body = method === "POST"
+      ? { phone: testNumber(form.personalNumber, "your secondary WhatsApp number") }
+      : method === "PATCH" ? { approved: form.approved } : undefined;
+    const result = await api("personal", method, body);
+    if (method === "GET" && result.state === "pairing") result.code = form.pairCode;
+    showPersonal(result);
+  });
+  const personalScreen = () => {
+    const d = form.device;
+    const eligible = people.filter((p: Row) => p.phone && !p.paused && p.phone !== d.phone &&
+      items.some((a) => a.personId === p.id && a.active && a.channels.includes("whatsapp") &&
+        get(events, a.eventId)?.kind === "birthday"));
+    return (
+      <View style={box}>
+        {txt("Automatic birthday wishes", 19, ink, true)}
+        {sub("Unofficial WhatsApp connection. Your account may be restricted. Use a secondary number and only select friends who agreed. The server holds encrypted linked-device credentials.")}
+        {d.state === "disabled" ? (
+          <>
+            {sub("Server setup required. This is your WishMate account ID.")}
+            <Text selectable style={{color: ink}}>{me.id}</Text>
+            {btn("Check server setup", () => personalAction())}
+          </>
+        ) : d.state === "unlinked" ? (
+          <>
+            {field("personalNumber", "Secondary WhatsApp number", "03 or +country code")}
+            {btn("Get WhatsApp linking code", () => personalAction("POST"))}
+            {sub("An 8-character code will appear here. You only need your phone.")}
+          </>
+        ) : (
+          <>
+            {txt(d.phone + " · " + d.state, 16, brand, true)}
+            {d.state === "pairing" && (
+              <>
+                {!!form.pairCode && <Text selectable style={{fontSize:28,letterSpacing:3,color:ink}}>{form.pairCode}</Text>}
+                {sub("In the secondary WhatsApp account, open Linked devices, then Link a device and Link with phone number instead. Enter this private code there and return to check status. Never share it.")}
+              </>
+            )}
+            {btn("Refresh status", () => personalAction(), false)}
+            {d.linked && (
+              <>
+                {txt(d.automatic ? "Automatic birthdays enabled" : "Automatic sending off", 16, ink, true)}
+                {sub("Select contacts below. Only future birthdays assigned to WhatsApp will send automatically. The server checks every five minutes. No PC required.")}
+                {eligible.length ? multi("approved", eligible.map((p: Row) => p.id),
+                  eligible.map((p: Row) => p.name + " " + p.phone)) :
+                  sub("Assign a birthday with the WhatsApp channel to a contact first.")}
+                {!!form.approved.length && btn("Enable for selected birthdays", () => personalAction("PATCH"))}
+                {d.automatic && btn("Pause sending", () => task(async () => {
+                  showPersonal(await api("personal", "PATCH", {approved: []}));
+                }), false)}
+              </>
+            )}
+            {btn("Disconnect and remove session", () => personalAction("DELETE"), false)}
+            {sub("After disconnecting, also check Linked devices in WhatsApp and remove any remaining session.")}
+          </>
+        )}
+      </View>
+    );
+  };
   const pcTest = () => (
     <View style={box}>
       {txt("Optional desktop test", 18, ink, true)}
@@ -1549,7 +1611,9 @@ export default function App() {
           false,
         )}
       {txt("WhatsApp", 18, ink, true)}
-      {!demo && btn("Schedule in WhatsApp", showPlans)}
+      {!demo && btn("Connect personal WhatsApp", () => personalAction())}
+      {!demo && sub("Link once to send selected birthday wishes automatically. Other wishes stay manual.")}
+      {!demo && btn("Schedule in WhatsApp", showPlans, false)}
       {sub("Schedule up to 14 days ahead in personal WhatsApp. Use the queue for wishes already due.")}
       {!demo && btn("Open WhatsApp queue", showQueue, false)}
       {!demo && data.whatsapp?.sender && (
@@ -1896,6 +1960,7 @@ export default function App() {
     "WhatsApp queue": outbox,
     Connections: connections,
     "PC test": pcTest,
+    "Personal WhatsApp": personalScreen,
     "Contact sync": syncScreen,
     Person: personForm,
     Assign: assignmentForm,

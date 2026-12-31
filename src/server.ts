@@ -1,3 +1,5 @@
+import {personalSender} from './personal.ts'
+import {restoreDevice,shutdownDevices} from './personal-device.ts'
 import {bridge,withBridge} from './whatsapp.ts'
 import {gmailSender} from './gmail.ts'
 import express from 'express'
@@ -41,7 +43,7 @@ app.post('/internal/tick',async(req,res)=>{
     const stale={channel:'whatsapp',next:{lt:new Date(+now-300000)}}
     await db.delivery.updateMany({where:{...stale,status:'bridge'},data:{status:'manual'}})
     await db.delivery.updateMany({where:{...stale,status:'sending'},data:{status:'unknown'}})
-    const attempted=await tick(store,process.env.SIM_TIME?new Date(process.env.SIM_TIME):now,withBridge(process.env.GMAIL_ENABLED==='true'?gmailSender():fake))
+    const attempted=await tick(store,process.env.SIM_TIME?new Date(process.env.SIM_TIME):now,personalSender(withBridge(process.env.GMAIL_ENABLED==='true'?gmailSender():fake)))
     res.json({attempted})
   }catch(error){
     console.error('scheduler tick failed',error instanceof Error?error.name:'unknown')
@@ -57,13 +59,14 @@ const port=Number(process.env.PORT??3000)
 const host=process.env.HOST??(production?'0.0.0.0':'127.0.0.1')
 const server=app.listen(port,host)
 async function shutdown(){
-  server.close(async()=>{await db.$disconnect();process.exit(0)})
+  server.close(async()=>{await shutdownDevices();await db.$disconnect();process.exit(0)})
   setTimeout(()=>process.exit(1),10_000).unref()
 }
 process.on('SIGTERM',shutdown)
 process.on('SIGINT',shutdown)
 
 server.on('listening',()=>{
+  void restoreDevice().catch(()=>console.error('WhatsApp reconnect failed. Check server settings.'))
   const addr=server.address()
   if(addr && typeof addr!=='string'){
     console.log('WishMate listening on '+host+':'+addr.port)

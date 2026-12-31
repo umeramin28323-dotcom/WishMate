@@ -1,0 +1,15 @@
+CREATE TABLE "PersonalDevice" (
+ "owner" TEXT PRIMARY KEY REFERENCES "Account"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+ "id" TEXT NOT NULL UNIQUE,
+ "phone" TEXT NOT NULL,
+ "linkedAt" TIMESTAMP(3),
+ "enabledAt" TIMESTAMP(3),
+ "approved" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
+ "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE "DeviceSecret" (
+ "device" TEXT NOT NULL REFERENCES "PersonalDevice"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+ "key" TEXT NOT NULL,
+ "value" TEXT NOT NULL,
+ PRIMARY KEY ("device","key")
+);

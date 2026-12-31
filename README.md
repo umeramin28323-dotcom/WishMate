@@ -134,6 +134,20 @@ Existing profile preferences, assignments and saved birthdays are retained. If a
 
 References are [Google server authorization](https://developers.google.com/identity/sign-in/android/offline-access) and [Gmail sending](https://developers.google.com/workspace/gmail/api/guides/sending).
 
+### Personal birthday automation on Render
+
+This single-owner experiment uses the unofficial Baileys client, without Chrome or a personal computer at delivery time. Account restrictions remain possible. Use a secondary number. Run only one backend instance. Render sleep, reconnects and the five-minute cron interval may delay a wish.
+
+1. In the Android app open Settings > Gmail & WhatsApp > Connect personal WhatsApp. The setup screen shows the signed-in WishMate account UUID when integration is disabled.
+2. In Render set the server-only secret WHATSAPP_CONFIG to the account UUID, a colon and 64 random hexadecimal digits (32 bytes generated with a secure random generator). Keep the same value across deployments. Never put it in Expo, the repository or chat. Protect a backup separately. Losing or changing it requires unlinking and pairing again. Leave TICK_SECRET unchanged.
+3. Save and deploy. Check server setup on the phone. Disconnect any previous desktop test bridge before pairing. Enter the secondary number. Approve the temporary code in WhatsApp under Linked devices > Link a device > Link with phone number instead. Never share the code. Return to WishMate and refresh status.
+4. Automatic delivery defaults to off. Select contacts with active WhatsApp birthday assignments and enable future birthdays. A number change requires renewed selection. Other events stay manual. Previously reserved WhatsApp drafts and native schedules are not sent again. In History, accepted means the client returned a message ID, not confirmed delivery. Check WhatsApp before resending an unknown outcome.
+5. Pause to stop new sends. Disconnect to delete the server session and check WhatsApp Linked devices for any remaining link. In-flight messages may complete. Signing out of WishMate alone does not stop recurring delivery.
+
+The server encrypts Baileys key material and credentials with AES-256-GCM before storage in PostgreSQL. Account settings, contact numbers and existing WishMate records are separate from encrypted session data. The server has access to the linked account. Do not use a main number. Full chat history sync and application message logging are disabled.
+
+Run node --experimental-strip-types test/personal.mjs against a migrated, isolated localhost PostgreSQL database named wa_test_* via DATABASE_URL. This uses a mocked socket with real database and HTTP operations.
+
 ### Schedule ahead on personal WhatsApp
 
 Open History > Schedule in WhatsApp to review eligible wishes up to 14 days ahead. The time shown is the device-local equivalent of the recipient's event time. Open a draft, choose personal WhatsApp if Android asks, and verify the active sender and chat. Press and hold Send, choose the displayed date and time, then confirm in WhatsApp. A short tap sends immediately. See [WhatsApp scheduling instructions](https://faq.whatsapp.com/26520821867570209/?cms_platform=android).
