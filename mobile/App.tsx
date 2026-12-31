@@ -1310,6 +1310,16 @@ export default function App() {
   };
   const gmail = data.gmail || {};
   const account = gmail.link;
+  function testNumber(value: string | undefined, label: string) {
+    if (!value?.trim()) throw Error("Enter " + label + ".");
+    try {
+      const phone = normalizedPhone(value, "PK");
+      if (phone) return phone;
+    } catch {
+      // Show which input needs correction.
+    }
+    throw Error("Check " + label + " and its country code.");
+  }
   const connections = () => (
     <View style={box}>
       {txt("Gmail", 18, ink, true)}
@@ -1410,13 +1420,15 @@ export default function App() {
         </>
       ) : (
         <>
-          {field("bridgeSender", "Secondary WhatsApp number", "+923001234567")}
-          {field("bridgeRecipient", "Only send to this test number", "+923001234568")}
+          {sub("Both numbers are required. Use 03… for Pakistan or include the country code with +.")}
+          {field("bridgeSender", "Secondary WhatsApp number", "Enter the number that sends wishes")}
+          {field("bridgeRecipient", "Test recipient number", "Enter a different number to receive wishes")}
           {sub("While linked, new WhatsApp wishes for this number send automatically without review. All other numbers stay manual.")}
           {btn("Enable test and get PC code", () => task(async () => {
-            const result = await api("whatsapp", "POST", {
-              sender: form.bridgeSender?.trim(), recipient: form.bridgeRecipient?.trim(),
-            });
+            const sender = testNumber(form.bridgeSender, "your secondary WhatsApp number");
+            const recipient = testNumber(form.bridgeRecipient, "the test recipient number");
+            if (sender === recipient) throw Error("Use a different number for the test recipient.");
+            const result = await api("whatsapp", "POST", { sender, recipient });
             patch({bridgeCode: result.code});
             await load();
           }), false)}
@@ -1847,7 +1859,7 @@ export default function App() {
             onPress={() => setNote("")}
             style={{ padding: 12, backgroundColor: soft }}
           >
-            {txt(note + "   Ã—", 14, brand, true)}
+            {txt(note + "   ×", 14, brand, true)}
           </Pressable>
         )}
         <ScrollView
