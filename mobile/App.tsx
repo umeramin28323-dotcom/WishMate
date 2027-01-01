@@ -1,3 +1,4 @@
+import {alertSettings,enableAlerts,stopAlerts,syncAlerts,testAlert,watchAlerts} from "./src/alerts";
 import {
   gmailCode,
   setting,
@@ -16,6 +17,7 @@ import {
   StatusBar,
   KeyboardAvoidingView,
   AppState,
+  Linking,
   Image,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -43,7 +45,6 @@ import {
   signIn,
   session,
   contact,
-  reminders,
   whatsapp,
 } from "./src/device";
 
@@ -352,6 +353,7 @@ export default function App() {
       keys.map((k) => api(k, "GET", undefined, key)),
     );
     setData(Object.fromEntries(keys.map((k, i) => [k, values[i]])));
+    if (!demo) void syncAlerts(values[0].id).catch(() => {});
     setToken(key);
   }
   const restore = useEffectEvent((key: string) => task(() => load(key)));
@@ -473,8 +475,18 @@ export default function App() {
       )}
     </Pressable>
   );
-  const setup = (s: string) =>
-    open(s, { ...me, senderName: sender.senderName, days: [] });
+  const setup = (s: string) => task(async () => {
+    const prefs = await alertSettings(me.id);
+    open(s, { ...me, senderName: sender.senderName, alertOn: !!prefs,
+      days: prefs?.leads ?? ["10"], successAlerts: prefs?.success ?? false,
+      lastAlert: prefs?.last });
+  });
+  const updateAlerts = () => task(async () => {
+    const count = await enableAlerts(me.id, {leads:form.days, success:!!form.successAlerts},
+      async () => (await api("alerts", "POST")).token);
+    patch({alertOn:true,lastAlert:Date.now()});
+    setNote("Notifications on. " + count + " reminders scheduled.");
+  });
   const greeting = (
     <View style={spread}>
       <View style={row}>
@@ -1008,15 +1020,14 @@ export default function App() {
                 {txt(
                   (d.channel === "email" ? "Email" : "WhatsApp") +
                     " · " +
-                    (d.status === "wa_review" ? "Check WhatsApp schedule" : d.status === "wa_planned" ? "Marked scheduled by you" : d.status === "user_sent" ? "Marked sent by you" : d.status === "draft_open" ? "Awaiting confirmation" : d.status) +
-                    " · " +
-                    d.attempts +
-                    " attempts",
+                    (d.status === "manual" ? "Not sent · manual draft" : d.status === "wa_review" ? "Check WhatsApp schedule" : d.status === "wa_planned" ? "Marked scheduled by you" : d.status === "user_sent" ? "Marked sent by you" : d.status === "draft_open" ? "Awaiting confirmation" : d.status) +
+                    (["manual", "draft_open", "user_sent", "skipped"].includes(d.status) || !d.attempts ? "" : " · " + d.attempts + " attempts"),
                   13,
                   brand,
                   true,
                 )}
                 {d.status === "draft_open" && sub("Check this chat before sending again.")}
+                {d.status === "manual" && !demo && link("Review WhatsApp queue", showQueue)}
                 {d.status === "failed" &&
                   btn(
                     "Retry",
@@ -1223,6 +1234,10 @@ export default function App() {
   };
   const assignmentForm = () => {
     const event = get(events, form.eventId);
+    const usesWhatsApp = !form.channels.length || form.channels.includes("whatsapp");
+    const deliveryHint = !usesWhatsApp || demo ? "" : event?.kind === "birthday"
+      ? "Automatic WhatsApp sending requires a linked account and approval for each birthday contact."
+      : "WhatsApp drafts need your confirmation. Assigning this event does not send a message automatically.";
     const submit = () =>
       task(async () => {
         const payload = {
@@ -1249,7 +1264,7 @@ export default function App() {
         await api("bulk-assign", "POST", payload);
         await load();
         setForm({});
-        setNote("Assignments saved");
+        setNote(("Assignments saved. " + deliveryHint).trim());
       });
     return (
       <View style={box}>
@@ -1275,6 +1290,7 @@ export default function App() {
           field("personalDate", "Anniversary date", "YYYY-MM-DD")}
         {sub("Channels · leave empty for defaults")}
         {multi("channels", ["email", "whatsapp"])}
+        {!!deliveryHint && sub(deliveryHint)}
         {form.assignmentId && toggle("active", "Enabled")}
         {form.review?.map((v: Row) => (
           <View key={v.personId}>
@@ -1707,6 +1723,23 @@ export default function App() {
     setDevice(id!);
     return entries;
   };
+  const onAlert = useEffectEvent((tab: string) => {
+    go(tab);
+    void task(() => load());
+  });
+  useEffect(() => {
+    if (!token || demo) return;
+    return watchAlerts((tab) => onAlert(tab));
+  }, [token]);
+  useEffect(() => {
+    if (!token || !me.id || demo) return;
+    const check = () => {
+      if (AppState.currentState === "active") void syncAlerts(me.id).catch(() => {});
+    };
+    const timer = setInterval(check, 60000);
+    const sub = AppState.addEventListener("change", check);
+    return () => { clearInterval(timer); sub.remove(); };
+  }, [token, me.id]);
   const foreground = useEffectEvent(async () => {
     if (!token || busy) return;
     const enabled = (await setting(syncKey)) === "on";
@@ -1927,28 +1960,26 @@ export default function App() {
           setNote("Preferences saved");
         }),
       )}
-      {txt("Reminders", 17, ink, true)}
-      {web ? (
-        sub("Local reminders are available in the Android build.")
-      ) : (
+      {txt("Notifications", 17, ink, true)}
+      {demo ? sub("Phone notifications are available on Android.") : (
         <>
-          {sub(
-            "Replace reminders for the current schedule. Update after editing dates.",
-          )}
-          {multi("days", ["1", "7"], ["1 day before", "7 days before"])}
-          {btn(
-            "Update reminders",
-            () =>
-              task(async () => {
-                setNote(
-                  (await reminders(
-                    upcoming as { id: string; next: string }[],
-                    form.days.map(Number),
-                  )) + " reminders set",
-                );
-              }),
-            false,
-          )}
+          {txt(form.alertOn ? "Notifications on" : "Notifications off", 15, brand, true)}
+          {sub("Get reminders and alerts for failed, unconfirmed or missing wishes. Names may appear on this phone. Background checks can be delayed by Android.")}
+          {sub("Remind me")}
+          {multi("days", ["0", "10", "1440", "10080"], ["At due time", "10 min before", "1 day before", "7 days before"])}
+          {toggle("successAlerts", "Also notify when WhatsApp accepts a wish")}
+          {btn(form.alertOn ? "Save alerts and check now" : "Enable notifications", updateAlerts)}
+          {!!form.lastAlert && sub("Last checked: " + new Date(form.lastAlert).toLocaleString())}
+          {form.alertOn && btn("Test notification", () => task(async () => {
+            await testAlert();
+            setNote("Test notification posted. Check your notification shade.");
+          }), false)}
+          {form.alertOn && btn("Turn off notifications", () => task(async () => {
+            await stopAlerts();
+            patch({alertOn:false,lastAlert:null});
+            setNote("Notifications turned off on this phone.");
+          }), false)}
+          {link("Android app settings", () => void Linking.openSettings())}
         </>
       )}
       {txt("Delivery channels", 17, ink, true)}
@@ -1965,6 +1996,7 @@ export default function App() {
         () =>
           task(async () => {
             try {
+              await stopAlerts();
               await api("auth/logout", "POST");
             } finally {
               reset();

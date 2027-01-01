@@ -1,3 +1,4 @@
+import {alerts} from './alerts.ts'
 import {personalSender,runPersonalTest} from './personal.ts'
 import {restoreDevice,shutdownDevices} from './personal-device.ts'
 import {bridge,withBridge} from './whatsapp.ts'
@@ -22,6 +23,7 @@ app.get('/health/ready',async(_req,res)=>{
   try{await db.$queryRaw`SELECT 1`;res.status(200).json({status:'ready'})}
   catch{res.status(503).json({status:'unavailable'})}
 })
+app.use('/device-alerts',alerts)
 app.use('/bridge',bridge)
 app.use('/v1',accounts(process.env.GOOGLE_CLIENT_ID?.trim()))
 app.post('/internal/tick',async(req,res)=>{

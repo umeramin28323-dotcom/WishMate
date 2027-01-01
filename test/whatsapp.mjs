@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
 import express from 'express'
+import {alerts,enrollment} from '../src/alerts.ts'
+import {alertText,planAlerts} from '../mobile/src/alert-plan.ts'
 import {bridge,links,withBridge} from '../src/whatsapp.ts'
 import {db,store} from '../src/store.ts'
 import {fake,tick} from '../src/scheduler.ts'
@@ -12,6 +14,9 @@ assert(['localhost','127.0.0.1'].includes(url.hostname) && url.pathname.startsWi
 const owner=randomUUID(),id=randomUUID()
 const app=express()
 app.use('/bridge',bridge)
+app.use('/device-alerts',alerts)
+app.use('/alerts',(_,r,next)=>{r.locals.session={owner};next()})
+app.use(enrollment)
 app.use(express.json(),(q,r,next)=>{r.locals.session={owner:q.get('x-other')?'other':owner};next()},links,outbox,plans)
 const server=app.listen(0,'127.0.0.1')
 await new Promise(resolve=>server.once('listening',resolve))
@@ -39,6 +44,23 @@ try{
   await db.attempt.create({data:{deliveryId:id,number:1,started:new Date(),status:'unknown'}})
   const route=()=>withBridge(fake)('whatsapp','Mock only',id)
   assert.equal(await route(),'manual')
+  const {token}=await (await post('/alerts')).json()
+  const feed=(method='GET')=>fetch('http://127.0.0.1:'+server.address().port+'/device-alerts',
+    {method,headers:{Authorization:'Bearer '+token}})
+  await db.delivery.update({where:{id},data:{status:'manual'}})
+  const draft=await (await feed()).json()
+  assert.equal(draft.notices[0].status,'manual')
+  assert.match(alertText(draft.notices[0]).body,/queue/)
+  assert(!JSON.stringify(draft).includes(recipient) && !JSON.stringify(draft).includes('Mock only'))
+  await db.delivery.update({where:{id},data:{status:'failed',next:new Date()}})
+  assert.match(alertText((await (await feed()).json()).notices[0]).title,/failed/)
+  await db.delivery.update({where:{id},data:{status:'unknown'}})
+  assert.deepEqual((await (await feed()).json()).notices,[])
+  assert.equal((await feed('DELETE')).status,204)
+  assert.equal((await feed()).status,401)
+  const reminder={id,name:'Test',event:'New Year',next:new Date(900000).toISOString()}
+  assert.deepEqual([...planAlerts([reminder,reminder],['10','0'],0).values()].map(p=>p.when),[300000,900000])
+  console.log('PASS manual, failed, in-flight, privacy, revocation and reminder deduplication')
   assert.equal((await post('/bridge/poll')).status,200)
   assert.equal(await route(),'bridge')
   await db.delivery.update({where:{id},data:{status:'bridge'}})

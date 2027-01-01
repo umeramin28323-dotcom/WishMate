@@ -43,46 +43,6 @@ export async function contact() {
     email: p.emails?.[0]?.email,
   };
 }
-export async function reminders(
-  items: { id: string; next: string }[],
-  days: number[],
-) {
-  const n = await import("expo-notifications");
-  if (days.length) {
-    await n.setNotificationChannelAsync("wishes", {
-      name: "Wish reminders",
-      importance: n.AndroidImportance.DEFAULT,
-    });
-    if (!(await n.requestPermissionsAsync()).granted)
-      throw Error("Enable notification permission first.");
-  }
-  await n.cancelAllScheduledNotificationsAsync();
-  let count = 0;
-  for (const item of items)
-    for (const lead of days) {
-      const date = new Date(Date.parse(item.next) - lead * 86400000);
-      if (date.getTime() <= Date.now()) continue;
-      await n.scheduleNotificationAsync({
-        identifier: item.id + "-" + lead,
-        content: {
-          title: "WishMate",
-          body:
-            "An occasion is coming up in " +
-            lead +
-            " day" +
-            (lead === 1 ? "" : "s") +
-            ".",
-        },
-        trigger: {
-          type: n.SchedulableTriggerInputTypes.DATE,
-          date,
-          channelId: "wishes",
-        },
-      });
-      count++;
-    }
-  return count;
-}
 export async function whatsapp(phone: string, body: string) {
   if (demo) throw Error("Demo only. No messages will be sent.");
   await Linking.openURL(

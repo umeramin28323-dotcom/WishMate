@@ -1,3 +1,4 @@
+import {enrollment} from './alerts.ts'
 import {personalRoutes} from './personal.ts'
 import {plans} from './plans.ts'
 import {links} from './whatsapp.ts'
@@ -72,6 +73,7 @@ export function accounts(clientId:string | undefined, verify = verifyGoogle, pro
     res.json(await db.account.update({where:{id:res.locals.session.owner},
       data:{language,theme,zone},select:profile}))
   })
+  router.use(enrollment)
   router.use(personalRoutes())
   router.use(links)
   router.use(outbox)

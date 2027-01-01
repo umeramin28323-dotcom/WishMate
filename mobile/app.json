@@ -27,6 +27,7 @@
       "@react-native-google-signin/google-signin",
       "expo-router",
       "expo-notifications",
+      "expo-background-task",
       "expo-contacts"
     ],
     "scheme": "wishmate"
